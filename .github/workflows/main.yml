@@ -1,0 +1,126 @@
+name: Pantazis Curtains 2.2.0 - Build Windows EXE and Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pantazis-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows-exe:
+    name: Build Windows EXE
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Verify project files
+        shell: pwsh
+        run: |
+          if (!(Test-Path 'package.json')) { throw 'package.json is missing from repository root.' }
+          if (!(Test-Path 'www/index.html')) { throw 'www/index.html is missing. Upload the contents of the ZIP to the repository root.' }
+          if (!(Test-Path 'main.js')) { throw 'main.js is missing from repository root.' }
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Check JavaScript
+        run: npm run check
+
+      - name: Build printer bundle
+        run: npm run build:printer
+
+      - name: Build PDF export bundle
+        run: npm run build:documents
+
+      - name: Build notifications bundle
+        run: npm run build:notifications
+
+      - name: Build Windows EXE
+        run: npm run build:exe
+
+      - name: Upload Windows EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: pantazis-curtains-windows-exe
+          path: dist/*.exe
+          if-no-files-found: error
+          retention-days: 14
+
+  android-apk:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Verify project files
+        run: |
+          test -f package.json || { echo 'package.json is missing from repository root.'; exit 1; }
+          test -f www/index.html || { echo 'www/index.html is missing. Upload the contents of the ZIP to the repository root.'; exit 1; }
+          test -f capacitor.config.json || { echo 'capacitor.config.json is missing.'; exit 1; }
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Check JavaScript
+        run: npm run check
+
+      - name: Build printer bundle
+        run: npm run build:printer
+
+      - name: Build PDF export bundle
+        run: npm run build:documents
+
+      - name: Build notifications bundle
+        run: npm run build:notifications
+
+      - name: Create Android project
+        run: npx cap add android
+
+      - name: Sync Capacitor
+        run: npx cap sync android
+
+      - name: Apply Pantazis Curtains launcher icons
+        run: |
+          mkdir -p android/app/src/main/res
+          cp -R resources/android/mipmap-* android/app/src/main/res/
+
+      - name: Build debug APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug
+
+      - name: Upload Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: pantazis-curtains-android-apk
+          path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
