@@ -1,0 +1,8 @@
+{
+  "appId": "gr.curtainmanager.app",
+  "appName": "Pantazis Curtains",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}
